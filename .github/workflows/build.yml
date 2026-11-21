@@ -50,7 +50,13 @@ jobs:
           context: .
           file: ./Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
+          secrets: "maven_token=${{ secrets.MAVEN_TOKEN }}\n"
           tags: registry.spraxs.nl/radioactive-server:${{ github.sha }}
+          cache-from: 
+            type=registry,ref=registry.spraxs.nl/radioactive-server:buildcache
+          cache-to: ${{ github.event_name != 'pull_request' && 
+            'type=registry,ref=registry.spraxs.nl/radioactive-server:buildcache,mode=max,image-manifest=true,oci-mediatypes=true'
+            || '' }}
       - name: Queue deployment in Locus
         if: github.event_name != 'pull_request'
         uses: actions/github-script@v8
