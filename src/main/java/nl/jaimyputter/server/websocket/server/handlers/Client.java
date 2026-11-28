@@ -19,6 +19,7 @@ import io.netty.util.CharsetUtil;
 import lombok.Getter;
 import lombok.Setter;
 import nl.jaimyputter.server.websocket.modules.packet.PacketModule;
+import nl.jaimyputter.server.websocket.modules.packet.packets.out.PacketOutPlayerDisconnect;
 import nl.jaimyputter.server.websocket.modules.packet.packets.PacketOut;
 import nl.jaimyputter.server.websocket.modules.world.WorldModule;
 import nl.jaimyputter.server.websocket.modules.world.framework.creatures.Player;
@@ -113,7 +114,14 @@ public class Client extends SimpleChannelInboundHandler<Object> {
     }
 
     public void disconnect() {
-        channel.close().syncUninterruptibly();
+        Server.removeClient(this);
+        worldModule.removePlayer(player);
+
+        // The game reloads, and so joins again, when its own player leaves. A normal close keeps it
+        // from going to the main menu, which it does when the connection just drops.
+        channelSend(new PacketOutPlayerDisconnect(player.getObjectId()));
+        channel.writeAndFlush(new CloseWebSocketFrame(1000, "round over"))
+                .addListener(ChannelFutureListener.CLOSE);
     }
 
     private void handleWebSocketFrame(ChannelHandlerContext ctx, WebSocketFrame frame) {

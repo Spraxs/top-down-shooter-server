@@ -91,7 +91,8 @@ public class WorldModule extends Module {
 
     public void removePlayer(Player player) {
 
-        playerObjects.remove(player.getObjectId());
+        // Already left, such as when the round ended before the connection closed
+        if (playerObjects.remove(player.getObjectId()) == null) return;
 
         // Send packet to all clients of player
         packetModule.sendPacketToAllClients(new PacketOutPlayerDisconnect(player.getObjectId()));
