@@ -37,6 +37,14 @@ public class PacketInPlayerConnect extends PacketIn {
 
     @Override
     public void onDataHandled() {
+        // After a round everyone joins at once: one at a time, so that nobody is announced twice
+        // or seen before their player exists
+        synchronized (PacketInPlayerConnect.class) {
+            join();
+        }
+    }
+
+    private void join() {
         Server.addClient(client);
         client.setAccountName(playerName); // Set client name
 

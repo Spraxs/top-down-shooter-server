@@ -83,7 +83,6 @@ public final class GameModeModule extends Module {
         new Task() {
             @Override
             public void run() {
-                // Leaving the world follows from the closed connection
                 Server.getOnlineClients().forEach(Client::disconnect);
 
                 startRound();
