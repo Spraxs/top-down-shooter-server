@@ -112,6 +112,10 @@ public class Client extends SimpleChannelInboundHandler<Object> {
         }
     }
 
+    public void disconnect() {
+        channel.close().syncUninterruptibly();
+    }
+
     private void handleWebSocketFrame(ChannelHandlerContext ctx, WebSocketFrame frame) {
 
         // Check for closing frame

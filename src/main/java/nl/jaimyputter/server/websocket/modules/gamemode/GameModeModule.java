@@ -16,6 +16,7 @@ import nl.jaimyputter.server.websocket.modules.packet.packets.out.gamemode.Packe
 import nl.jaimyputter.server.websocket.modules.task.framework.Task;
 import nl.jaimyputter.server.websocket.modules.world.WorldModule;
 import nl.jaimyputter.server.websocket.modules.world.framework.creatures.Player;
+import nl.jaimyputter.server.websocket.server.handlers.Client;
 
 /**
  * Created by Spraxs
@@ -25,15 +26,16 @@ import nl.jaimyputter.server.websocket.modules.world.framework.creatures.Player;
 @ModulePriority
 public final class GameModeModule extends Module {
 
-    private @Getter GameState gameState;
+    private volatile @Getter GameState gameState;
 
     private static final int MAX_SCORE = 10;
+    private static final long ROUND_MILLIS = 1000L * 60 * 4;
 
     private @Getter int redScore;
     private @Getter int blueScore;
 
     // In milliseconds
-    private @Getter long gameEndTime;
+    private volatile @Getter long gameEndTime;
 
     private PacketModule packetModule;
     private WorldModule worldModule;
@@ -43,20 +45,27 @@ public final class GameModeModule extends Module {
     }
 
     public void onStart() {
-        gameEndTime = System.currentTimeMillis() + (1000 * 60 * 4);
-
         worldModule = Server.byModule(WorldModule.class);
         packetModule = Server.byModule(PacketModule.class);
 
-        updateGameState(GameState.IN_GAME, false);
+        startRound();
+    }
+
+    private void startRound() {
+        gameEndTime = System.currentTimeMillis() + ROUND_MILLIS;
 
         redScore = 0;
         blueScore = 0;
 
+        updateGameState(GameState.IN_GAME, false);
+
         setupGameTimeTask();
     }
 
-    public void updateGameState(GameState gameState, boolean updatePlayers) {
+    public synchronized void updateGameState(GameState gameState, boolean updatePlayers) {
+        // The score and the clock can end the same round; it only ends once
+        if (this.gameState == gameState) return;
+
         this.gameState = gameState;
 
         if (updatePlayers) {
@@ -74,11 +83,10 @@ public final class GameModeModule extends Module {
         new Task() {
             @Override
             public void run() {
-                for (Player p : worldModule.getAllPlayers()) {
-                    worldModule.removePlayer(p);
-                }
+                // Leaving the world follows from the closed connection
+                Server.getOnlineClients().forEach(Client::disconnect);
 
-                System.exit(0);
+                startRound();
             }
         }.runASyncLater(1000 * 10L);
     }
@@ -88,6 +96,12 @@ public final class GameModeModule extends Module {
         new Task() {
             @Override
             public void run() {
+
+                // The round already ended on score; the next round has its own timer
+                if (gameState != GameState.IN_GAME) {
+                    cancel();
+                    return;
+                }
 
                 if (System.currentTimeMillis() >= gameEndTime) {
                     cancel();
