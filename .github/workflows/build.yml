@@ -71,7 +71,9 @@ jobs:
           driver-opts: "cacert=/etc/buildkit/certs/ca.crt\ncert=/etc/buildkit/certs/tls.crt\n\
             key=/etc/buildkit/certs/tls.key\n"
       - name: Login to Docker registry
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || 
+          (github.event.pull_request.head.repo.full_name == github.repository &&
+          github.actor != 'dependabot[bot]')
         uses: docker/login-action@v4
         with:
           registry: registry.spraxs.nl
