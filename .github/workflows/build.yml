@@ -30,9 +30,9 @@ jobs:
           \      \"build-args\": ($item.arguments // {} | to_entries\n        | map(\"\
           \\(.key)=\\(.value)\\n\") | join(\"\")),\n      tags: (\"\\($image):\\($sha)\\\
           ($separator)\\($item.variant)\"\n        + (if $index == 0 then \"\\n\\\
-          ($image):\\($sha)\" else \"\" end)),\n      labels: \"\\($label)=\\($names)\"\
-          ,\n      cache: \"\\($cache)-\\($item.variant)\"\n    })' \"$file\")\"\n\
-          else\n  variants=\"$(jq -nc --arg image \"registry.spraxs.nl/radioactive-server\"\
+          ($image):\\($sha)\" else \"\" end)),\n      labels: ([\"\\($label)=\\($names)\"\
+          ] | @csv),\n      cache: \"\\($cache)-\\($item.variant)\"\n    })' \"$file\"\
+          )\"\nelse\n  variants=\"$(jq -nc --arg image \"registry.spraxs.nl/radioactive-server\"\
           \ --arg sha \"$GITHUB_SHA\" --arg separator \"-\" --arg label \"locus.variants\"\
           \ --arg cache \"buildcache\" '[{variant: \"\", \"build-args\": \"\", tags:
           \"\\($image):\\($sha)\",\n  labels: \"\", cache: $cache}]')\"\nfi\necho
