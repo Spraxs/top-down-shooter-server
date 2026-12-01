@@ -119,12 +119,12 @@ jobs:
           ) | split(\"?\")[0] | sub(\"@\"; \":\")) \\(.digest.sha256)\"')\" \\\n \
           \   || built \"Not every input of the image is an image\" || return 1\n\
           \  while read -r base digest; do\n    [ -n \"$base\" ] || continue\n   \
-          \ now=\"$(docker buildx imagetools inspect \"$base\" \\\n      --format
-          '{{.Manifest.Digest}}' < /dev/null)\" \\\n      || built \"$base cannot
-          be read\" || return 1\n    [ \"$now\" = \"sha256:$digest\" ] || built \"\
-          $base changed\" || return 1\n  done <<< \"$bases\"\n  tags=()\n  for tag
-          in $TAGS; do tags+=(--tag \"$tag\"); done\n  printf 'FROM %s@%s\\nLABEL
-          org.opencontainers.image.revision=%s\\n' \\\n    \"$IMAGE\" \"${found%%
+          \ now=\"$(set -o pipefail; docker buildx imagetools inspect --raw \"$base\"\
+          \ \\\n      < /dev/null | sha256sum | cut -d ' ' -f 1)\" \\\n      || built
+          \"$base cannot be read\" || return 1\n    [ \"$now\" = \"$digest\" ] ||
+          built \"$base changed\" || return 1\n  done <<< \"$bases\"\n  tags=()\n\
+          \  for tag in $TAGS; do tags+=(--tag \"$tag\"); done\n  printf 'FROM %s@%s\\
+          nLABEL org.opencontainers.image.revision=%s\\n' \\\n    \"$IMAGE\" \"${found%%
           *}\" \"$GITHUB_SHA\" \\\n    | docker buildx build --push \"${tags[@]}\"\
           \ \\\n      --metadata-file \"$RUNNER_TEMP/image.json\" - \\\n    || built
           \"No image could be made from $image\" || return 1\n  digest=\"$(jq -er
