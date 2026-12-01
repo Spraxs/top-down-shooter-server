@@ -22,21 +22,7 @@ jobs:
         uses: actions/checkout@v5
       - name: Read the variants of the build
         id: plan
-        run: "file=\"./locus-variants.json\"\nif [ -f \"$file\" ]; then\n  variants=\"\
-          $(jq -c --arg image \"registry.spraxs.nl/radioactive-server\" --arg sha
-          \"$GITHUB_SHA\" --arg separator \"-\" --arg label \"locus.variants\" --arg
-          cache \"buildcache\" '(map(.variant) | tojson) as $names\n  | to_entries
-          | map(.key as $index | .value as $item | {\n      variant: $item.variant,\n\
-          \      \"build-args\": ($item.arguments // {} | to_entries\n        | map(\"\
-          \\(.key)=\\(.value)\\n\") | join(\"\")),\n      tags: (\"\\($image):\\($sha)\\\
-          ($separator)\\($item.variant)\"\n        + (if $index == 0 then \"\\n\\\
-          ($image):\\($sha)\" else \"\" end)),\n      labels: ([\"\\($label)=\\($names)\"\
-          ] | @csv),\n      cache: \"\\($cache)-\\($item.variant)\"\n    })' \"$file\"\
-          )\"\nelse\n  variants=\"$(jq -nc --arg image \"registry.spraxs.nl/radioactive-server\"\
-          \ --arg sha \"$GITHUB_SHA\" --arg separator \"-\" --arg label \"locus.variants\"\
-          \ --arg cache \"buildcache\" '[{variant: \"\", \"build-args\": \"\", tags:
-          \"\\($image):\\($sha)\",\n  labels: \"\", cache: $cache}]')\"\nfi\necho
-          \"variants=$variants\" >> \"$GITHUB_OUTPUT\"\n"
+        run: "file=\"./locus-variants.json\"\nif [ -f \"$file\" ]; then\n  variants=\"$(jq -c --arg image \"registry.spraxs.nl/radioactive-server\" --arg sha \"$GITHUB_SHA\" --arg separator \"-\" --arg label \"locus.variants\" --arg cache \"buildcache\" '(map(.variant) | tojson) as $names\n  | to_entries | map(.key as $index | .value as $item | {\n      variant: $item.variant,\n      \"build-args\": ($item.arguments // {} | to_entries\n        | map(\"\\(.key)=\\(.value)\\n\") | join(\"\")),\n      tags: (\"\\($image):\\($sha)\\($separator)\\($item.variant)\"\n        + (if $index == 0 then \"\\n\\($image):\\($sha)\" else \"\" end)),\n      labels: ([\"\\($label)=\\($names)\"] | @csv),\n      cache: \"\\($cache)-\\($item.variant)\"\n    })' \"$file\")\"\nelse\n  variants=\"$(jq -nc --arg image \"registry.spraxs.nl/radioactive-server\" --arg sha \"$GITHUB_SHA\" --arg separator \"-\" --arg label \"locus.variants\" --arg cache \"buildcache\" '[{variant: \"\", \"build-args\": \"\", tags: \"\\($image):\\($sha)\",\n  labels: \"\", cache: $cache}]')\"\nfi\necho \"variants=$variants\" >> \"$GITHUB_OUTPUT\"\n"
   build:
     name: Build ${{ matrix.variant || 'image' }}
     needs: plan
@@ -53,27 +39,15 @@ jobs:
       - name: Choose the image builder
         id: image-builder
         shell: bash
-        run: "endpoints=($BUILDKIT_ENDPOINTS)\nif [ \"${#endpoints[@]}\" -eq 0 ] ||
-          [ ! -r /etc/buildkit/certs/tls.crt ]; then\n  echo \"::error::This runner
-          has no shared image builder (BUILDKIT_ENDPOINTS or its certificate is missing).\"\
-          \n  exit 1\nfi\nchecksum=$(printf '%s' \"$GITHUB_REPOSITORY/$GITHUB_RUN_ID\"\
-          \ | cksum | cut -d ' ' -f 1)\nendpoint=${endpoints[$(( checksum % ${#endpoints[@]}
-          ))]}\naddress=${endpoint#tcp://}\nif ! timeout 5 bash -c \"exec 3<>/dev/tcp/${address%:*}/${address##*:}\"\
-          \ 2>/dev/null; then\n  echo \"::error::The shared image builder $endpoint
-          cannot be reached. The check gitops.platform.buildkit-builder says what
-          is wrong.\"\n  exit 1\nfi\necho \"endpoint=$endpoint\" >> \"$GITHUB_OUTPUT\"\
-          \necho \"Shared image builder: $endpoint\"\n"
+        run: "endpoints=($BUILDKIT_ENDPOINTS)\nif [ \"${#endpoints[@]}\" -eq 0 ] || [ ! -r /etc/buildkit/certs/tls.crt ]; then\n  echo \"::error::This runner has no shared image builder (BUILDKIT_ENDPOINTS or its certificate is missing).\"\n  exit 1\nfi\nchecksum=$(printf '%s' \"$GITHUB_REPOSITORY/$GITHUB_RUN_ID\" | cksum | cut -d ' ' -f 1)\nendpoint=${endpoints[$(( checksum % ${#endpoints[@]} ))]}\naddress=${endpoint#tcp://}\nif ! timeout 5 bash -c \"exec 3<>/dev/tcp/${address%:*}/${address##*:}\" 2>/dev/null; then\n  echo \"::error::The shared image builder $endpoint cannot be reached. The check gitops.platform.buildkit-builder says what is wrong.\"\n  exit 1\nfi\necho \"endpoint=$endpoint\" >> \"$GITHUB_OUTPUT\"\necho \"Shared image builder: $endpoint\"\n"
       - name: Use the shared image builder
         uses: docker/setup-buildx-action@v4
         with:
           driver: remote
           endpoint: ${{ steps.image-builder.outputs.endpoint }}
-          driver-opts: "cacert=/etc/buildkit/certs/ca.crt\ncert=/etc/buildkit/certs/tls.crt\n\
-            key=/etc/buildkit/certs/tls.key\n"
+          driver-opts: "cacert=/etc/buildkit/certs/ca.crt\ncert=/etc/buildkit/certs/tls.crt\nkey=/etc/buildkit/certs/tls.key\n"
       - name: Login to Docker registry
-        if: github.event_name != 'pull_request' || 
-          (github.event.pull_request.head.repo.full_name == github.repository &&
-          github.actor != 'dependabot[bot]')
+        if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: docker/login-action@v4
         with:
           registry: registry.spraxs.nl
@@ -93,45 +67,7 @@ jobs:
           LABELS: ${{ matrix.labels }}
           SECRETS: ''
           DEPLOY_KEY: ''
-        run: "ignore=\"$DOCKERFILE.dockerignore\"\n[ -f \"$ignore\" ] || ignore=\"\
-          $CONTEXT/.dockerignore\"\nignored() {\n  [ -f \"$ignore\" ] && ! grep -q
-          '^[[:space:]]*!' \"$ignore\" \\\n    && tr -d '\\r' < \"$ignore\" | grep
-          -qxE \"/?(\\*\\*/)?\\.$1/?\"\n}\nif [ \"$CONTEXT\" != . ]; then\n  tree=\"\
-          $(git ls-tree HEAD -- \"$CONTEXT\")\"\nelif ignored github; then\n  tree=\"\
-          $(git ls-tree HEAD | awk -F '\\t' '$2 != \".github\"')\"\nelse\n  tree=\"\
-          $(git ls-tree HEAD)\"\nfi\ndockerfile=\"$(git ls-tree HEAD -- \"$DOCKERFILE\"\
-          \ \"$DOCKERFILE.dockerignore\")\"\nkey=\"$(printf '%s\\0' \"$tree\" \"$dockerfile\"\
-          \ \"$CONTEXT\" \"$TARGET\" \\\n  \"$BUILD_ARGUMENTS\" \"$LABELS\" \"$SECRETS\"\
-          \ \"$DEPLOY_KEY\" \\\n  | sha256sum | cut -d ' ' -f 1)\"\nimage=\"$IMAGE:content-$key\"\
-          \necho \"image=$image\" >> \"$GITHUB_OUTPUT\"\nbuilt() { echo \"$1, so the
-          image is built.\"; return 1; }\nreuse() {\n  [ \"$REUSE\" = true ] || built
-          \"This run was started by hand or again\" || return 1\n  [ \"$CONTEXT\"\
-          \ != . ] || ignored git \\\n    || built \"The ignore file does not surely
-          leave out .git\" || return 1\n  ! grep -qiE '^[[:space:]]*ONBUILD[[:space:]]'
-          \"$DOCKERFILE\" \\\n    || built \"The Dockerfile has ONBUILD\" || return
-          1\n  found=\"$(docker buildx imagetools inspect \"$image\" \\\n    --format
-          '{{.Manifest.Digest}} {{json .Provenance}}' 2>/dev/null)\" \\\n    || built
-          \"The registry has no image of this content\" || return 1\n  bases=\"$(printf
-          '%s' \"${found#* }\" | jq -r '.SLSA\n    | (.materials // .buildDefinition.resolvedDependencies)\n\
-          \    | if length == 0 then error(\"no inputs\") else .[] end\n    | if .uri
-          | startswith(\"pkg:docker/\") then . else error(.uri) end\n    | select(.uri
-          | test(\"[?&]digest=\") | not)\n    | \"\\(.uri | ltrimstr(\"pkg:docker/\"\
-          ) | split(\"?\")[0] | sub(\"@\"; \":\")) \\(.digest.sha256)\"')\" \\\n \
-          \   || built \"Not every input of the image is an image\" || return 1\n\
-          \  while read -r base digest; do\n    [ -n \"$base\" ] || continue\n   \
-          \ now=\"$(set -o pipefail; docker buildx imagetools inspect --raw \"$base\"\
-          \ \\\n      < /dev/null | sha256sum | cut -d ' ' -f 1)\" \\\n      || built
-          \"$base cannot be read\" || return 1\n    [ \"$now\" = \"$digest\" ] ||
-          built \"$base changed\" || return 1\n  done <<< \"$bases\"\n  tags=()\n\
-          \  for tag in $TAGS; do tags+=(--tag \"$tag\"); done\n  printf 'FROM %s@%s\\
-          nLABEL org.opencontainers.image.revision=%s\\n' \\\n    \"$IMAGE\" \"${found%%
-          *}\" \"$GITHUB_SHA\" \\\n    | docker buildx build --push \"${tags[@]}\"\
-          \ \\\n      --metadata-file \"$RUNNER_TEMP/image.json\" - \\\n    || built
-          \"No image could be made from $image\" || return 1\n  digest=\"$(jq -er
-          '.\"containerimage.digest\"' \"$RUNNER_TEMP/image.json\")\" \\\n    || built
-          \"The image made from $image has no digest\" || return 1\n  echo \"digest=$digest\"\
-          \ >> \"$GITHUB_OUTPUT\"\n  echo \"::notice::$GITHUB_SHA got the image of
-          the same content, $image: nothing was built.\"\n}\nreuse || true\n"
+        run: "ignore=\"$DOCKERFILE.dockerignore\"\n[ -f \"$ignore\" ] || ignore=\"$CONTEXT/.dockerignore\"\nignored() {\n  [ -f \"$ignore\" ] && ! grep -q '^[[:space:]]*!' \"$ignore\" \\\n    && tr -d '\\r' < \"$ignore\" | grep -qxE \"/?(\\*\\*/)?\\.$1/?\"\n}\nif [ \"$CONTEXT\" != . ]; then\n  tree=\"$(git ls-tree HEAD -- \"$CONTEXT\")\"\nelif ignored github; then\n  tree=\"$(git ls-tree HEAD | awk -F '\\t' '$2 != \".github\"')\"\nelse\n  tree=\"$(git ls-tree HEAD)\"\nfi\ndockerfile=\"$(git ls-tree HEAD -- \"$DOCKERFILE\" \"$DOCKERFILE.dockerignore\")\"\nkey=\"$(printf '%s\\0' \"$tree\" \"$dockerfile\" \"$CONTEXT\" \"$TARGET\" \\\n  \"$BUILD_ARGUMENTS\" \"$LABELS\" \"$SECRETS\" \"$DEPLOY_KEY\" \\\n  | sha256sum | cut -d ' ' -f 1)\"\nimage=\"$IMAGE:content-$key\"\necho \"image=$image\" >> \"$GITHUB_OUTPUT\"\nbuilt() { echo \"$1, so the image is built.\"; return 1; }\nreuse() {\n  [ \"$REUSE\" = true ] || built \"This run was started by hand or again\" || return 1\n  [ \"$CONTEXT\" != . ] || ignored git \\\n    || built \"The ignore file does not surely leave out .git\" || return 1\n  ! grep -qiE '^[[:space:]]*ONBUILD[[:space:]]' \"$DOCKERFILE\" \\\n    || built \"The Dockerfile has ONBUILD\" || return 1\n  found=\"$(docker buildx imagetools inspect \"$image\" \\\n    --format '{{.Manifest.Digest}} {{json .Provenance}}' 2>/dev/null)\" \\\n    || built \"The registry has no image of this content\" || return 1\n  bases=\"$(printf '%s' \"${found#* }\" | jq -r '.SLSA\n    | (.materials // .buildDefinition.resolvedDependencies)\n    | if length == 0 then error(\"no inputs\") else .[] end\n    | if .uri | startswith(\"pkg:docker/\") then . else error(.uri) end\n    | select(.uri | test(\"[?&]digest=\") | not)\n    | \"\\(.uri | ltrimstr(\"pkg:docker/\") | split(\"?\")[0] | sub(\"@\"; \":\")) \\(.digest.sha256)\"')\" \\\n    || built \"Not every input of the image is an image\" || return 1\n  while read -r base digest; do\n    [ -n \"$base\" ] || continue\n    now=\"$(set -o pipefail; docker buildx imagetools inspect --raw \"$base\" \\\n      < /dev/null | sha256sum | cut -d ' ' -f 1)\" \\\n      || built \"$base cannot be read\" || return 1\n    [ \"$now\" = \"$digest\" ] || built \"$base changed\" || return 1\n  done <<< \"$bases\"\n  tags=()\n  for tag in $TAGS; do tags+=(--tag \"$tag\"); done\n  printf 'FROM %s@%s\\nLABEL org.opencontainers.image.revision=%s\\n' \\\n    \"$IMAGE\" \"${found%% *}\" \"$GITHUB_SHA\" \\\n    | docker buildx build --push \"${tags[@]}\" \\\n      --metadata-file \"$RUNNER_TEMP/image.json\" - \\\n    || built \"No image could be made from $image\" || return 1\n  digest=\"$(jq -er '.\"containerimage.digest\"' \"$RUNNER_TEMP/image.json\")\" \\\n    || built \"The image made from $image has no digest\" || return 1\n  echo \"digest=$digest\" >> \"$GITHUB_OUTPUT\"\n  echo \"::notice::$GITHUB_SHA got the image of the same content, $image: nothing was built.\"\n}\nreuse || true\n"
       - name: Build Docker image, push it for a branch
         id: image
         if: steps.image-content.outputs.digest == ''
@@ -143,12 +79,8 @@ jobs:
           tags: "${{ matrix.tags }}\n${{ steps.image-content.outputs.image }}"
           build-args: ${{ matrix.build-args }}
           labels: ${{ matrix.labels }}
-          cache-from: 
-            type=registry,ref=registry.spraxs.nl/radioactive-server:${{ 
-            matrix.cache }}
-          cache-to: ${{ github.event_name != 'pull_request' && 
-            format('type=registry,ref=registry.spraxs.nl/radioactive-server:{0},mode=max,image-manifest=true,oci-mediatypes=true',
-            matrix.cache) || '' }}
+          cache-from: type=registry,ref=registry.spraxs.nl/radioactive-server:${{ matrix.cache }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,ref=registry.spraxs.nl/radioactive-server:{0},mode=max,image-manifest=true,oci-mediatypes=true', matrix.cache) || '' }}
       - name: Report the push to Locus
         if: github.event_name != 'pull_request'
         env:
@@ -157,19 +89,8 @@ jobs:
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
           TAGS: ${{ matrix.tags }}
-          DIGEST: ${{ steps.image-content.outputs.digest || 
-            steps.image.outputs.digest }}
-        run: "token=\"$(curl -fsS -H \"Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN\"\
-          \ \"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=locus-deployments\" | jq -r .value)\"\
-          \nreport() {\n  curl -fsS -X POST -H \"Authorization: Bearer $token\" -H
-          'Content-Type: application/json' -d \"$(jq -nc --arg tag \"$1\" --arg digest
-          \"$2\" '{$tag, $digest}')\" \"$LOCUS_API_URL/applications/radioactive-server/images\"\
-          \n}\nfor reference in $TAGS; do report \"${reference##*:}\" \"$DIGEST\"\
-          ; done\ncache=\"$(curl -fsSI -u \"$REGISTRY_USERNAME:$REGISTRY_PASSWORD\"\
-          \ -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json'
-          \"https://registry.spraxs.nl/v2/radioactive-server/manifests/$CACHE_TAG\"\
-          \ | tr -d '\\r' | awk -F': ' 'tolower($1) == \"docker-content-digest\" {print
-          $2}')\"\n[ -z \"$cache\" ] || report \"$CACHE_TAG\" \"$cache\"\n"
+          DIGEST: ${{ steps.image-content.outputs.digest || steps.image.outputs.digest }}
+        run: "token=\"$(curl -fsS -H \"Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN\" \"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=locus-deployments\" | jq -r .value)\"\nreport() {\n  curl -fsS -X POST -H \"Authorization: Bearer $token\" -H 'Content-Type: application/json' -d \"$(jq -nc --arg tag \"$1\" --arg digest \"$2\" '{$tag, $digest}')\" \"$LOCUS_API_URL/applications/radioactive-server/images\"\n}\nfor reference in $TAGS; do report \"${reference##*:}\" \"$DIGEST\"; done\ncache=\"$(curl -fsSI -u \"$REGISTRY_USERNAME:$REGISTRY_PASSWORD\" -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json' \"https://registry.spraxs.nl/v2/radioactive-server/manifests/$CACHE_TAG\" | tr -d '\\r' | awk -F': ' 'tolower($1) == \"docker-content-digest\" {print $2}')\"\n[ -z \"$cache\" ] || report \"$CACHE_TAG\" \"$cache\"\n"
   deploy:
     needs:
       - plan
@@ -185,16 +106,4 @@ jobs:
         env:
           LOCUS_API_URL: ${{ vars.LOCUS_API_URL }}
         with:
-          script: "const environments = {\"production\": \"production\"};\nconst branch
-            = context.ref.replace(/^refs\\/heads\\//, '');\nconst environment = environments[branch];\n\
-            if (!environment) {\n  throw new Error(`Branch ${branch} belongs to no
-            environment.`);\n}\nconst token = await core.getIDToken('locus-deployments');\n\
-            const response = await fetch(\n  `${process.env.LOCUS_API_URL}/applications/radioactive-server/deployments`,\n\
-            \  {\n    method: 'POST',\n    headers: {\n      Authorization: `Bearer
-            ${token}`,\n      'Content-Type': 'application/json',\n    },\n    body:
-            JSON.stringify({ revision: context.sha, environment }),\n  },\n);\nif
-            (!response.ok) {\n  if (response.status === 404) {\n    throw new Error('Locus
-            deployment API is not online yet. '      + 'Deploy the current Locus API
-            first.');\n  }\n  throw new Error(`Locus rejected deployment: ${response.status}
-            ${await response.text()}`);\n}\nconst deployment = await response.json();\n\
-            core.info(`Deployment of ${environment} queued: ${deployment.check_run_id}`);"
+          script: "const environments = {\"production\": \"production\"};\nconst branch = context.ref.replace(/^refs\\/heads\\//, '');\nconst environment = environments[branch];\nif (!environment) {\n  throw new Error(`Branch ${branch} belongs to no environment.`);\n}\nconst token = await core.getIDToken('locus-deployments');\nconst response = await fetch(\n  `${process.env.LOCUS_API_URL}/applications/radioactive-server/deployments`,\n  {\n    method: 'POST',\n    headers: {\n      Authorization: `Bearer ${token}`,\n      'Content-Type': 'application/json',\n    },\n    body: JSON.stringify({ revision: context.sha, environment }),\n  },\n);\nif (!response.ok) {\n  if (response.status === 404) {\n    throw new Error('Locus deployment API is not online yet. '      + 'Deploy the current Locus API first.');\n  }\n  throw new Error(`Locus rejected deployment: ${response.status} ${await response.text()}`);\n}\nconst deployment = await response.json();\ncore.info(`Deployment of ${environment} queued: ${deployment.check_run_id}`);"
